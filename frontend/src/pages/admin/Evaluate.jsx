@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { fmt } from '../../utils/format';
 import { api } from '../../services/api';
 import useLoad from '../../hooks/useLoad';
 import { Page, Badge, Flash } from '../../components/UI';
@@ -19,7 +20,9 @@ export default function Evaluate() {
     act(() => api(`/admin/submissions/${id}/evaluate`, 'PUT', { answers: items }), 'Evaluation saved');
   };
   return <Page title="Evaluate Submission" error={error || err} loading={loading} actions={data && <button className="btn" onClick={() => printReport(data)}>Print report</button>}><Flash m={msg} />{data && <>
-    <p><b>{data.userName}</b> ({data.userEmail}) - {data.testTitle} <Badge s={data.status} /> · Score: <b>{data.totalScore} / {data.maxMarks}</b> (pass {data.passingMarks})</p>
+    {data.userPhoto && <img src={data.userPhoto} alt="" className="photo" />}<p><b>{data.userName}</b> ({data.userEmail}) - {data.testTitle} (attempt {data.attempt}) <Badge s={data.status} /> · Score: <b>{data.totalScore} / {data.maxMarks}</b> (pass {data.passingMarks})</p>
+    {data.previousAttempts && data.previousAttempts.length > 0 && <div className="qbox"><b>Previous attempts by this student</b><div className="scroll"><table><thead><tr><th>Attempt</th><th>Submitted</th><th>Score</th><th>Status</th><th></th></tr></thead><tbody>
+      {data.previousAttempts.map(p => <tr key={p.id}><td>{p.attempt}</td><td>{fmt(p.submittedAt)}</td><td>{p.totalScore} / {p.maxMarks}</td><td><Badge s={p.status} /></td><td><Link className="btn sm" to={'/admin/submissions/' + p.id}>Open</Link></td></tr>)}</tbody></table></div></div>}
     {data.answers.map((a, i) => <div className="qbox" key={a.answerId}>
       <b>Q{i + 1}. {a.question.text}</b> <small>[{a.question.type}, {a.question.marks} marks]</small>
       {a.question.imageData && <img src={a.question.imageData} alt="" className="qimg sm" />}<p className="answer">{a.imageData ? <img src={a.imageData} alt="Answer picture" className="qimg" /> : (a.response || <i>No answer</i>)}</p>

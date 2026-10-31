@@ -9,7 +9,8 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(255),
   email VARCHAR(255) NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
-  role VARCHAR(20)
+  role VARCHAR(20),
+  photo LONGTEXT
 );
 CREATE TABLE IF NOT EXISTS tests (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -20,7 +21,9 @@ CREATE TABLE IF NOT EXISTS tests (
   max_marks DOUBLE NOT NULL,
   passing_marks DOUBLE NOT NULL,
   published BIT NOT NULL DEFAULT 0,
-  restricted BIT NOT NULL DEFAULT 0
+  restricted BIT NOT NULL DEFAULT 0,
+  min_sit_percent INT DEFAULT 0,
+  layout VARCHAR(20)
 );
 CREATE TABLE IF NOT EXISTS test_allowed_users (
   test_id BIGINT NOT NULL, user_id BIGINT NOT NULL,
@@ -37,6 +40,7 @@ CREATE TABLE IF NOT EXISTS questions (
   description VARCHAR(2000),
   topic VARCHAR(100),
   section VARCHAR(100),
+  section_minutes INT,
   audio_data LONGTEXT,
   play_limit INT,
   image_data LONGTEXT,
@@ -46,6 +50,10 @@ CREATE TABLE IF NOT EXISTS options (
   question_id BIGINT NOT NULL, position INT NOT NULL, option_value VARCHAR(255),
   PRIMARY KEY (question_id, position), FOREIGN KEY (question_id) REFERENCES questions(id)
 );
+CREATE TABLE IF NOT EXISTS option_images (
+  question_id BIGINT NOT NULL, position INT NOT NULL, image_data LONGTEXT,
+  PRIMARY KEY (question_id, position), FOREIGN KEY (question_id) REFERENCES questions(id)
+);
 CREATE TABLE IF NOT EXISTS submissions (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT NOT NULL, test_id BIGINT NOT NULL,
@@ -53,7 +61,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   status VARCHAR(30),
   auto_score DOUBLE NOT NULL DEFAULT 0, total_score DOUBLE NOT NULL DEFAULT 0,
   result_published BIT NOT NULL DEFAULT 0,
-  UNIQUE KEY uq_user_test (user_id, test_id),
+  attempt INT NOT NULL DEFAULT 1,
   FOREIGN KEY (user_id) REFERENCES users(id), FOREIGN KEY (test_id) REFERENCES tests(id)
 );
 CREATE TABLE IF NOT EXISTS answers (
@@ -61,6 +69,14 @@ CREATE TABLE IF NOT EXISTS answers (
   submission_id BIGINT NOT NULL, question_id BIGINT NOT NULL,
   response_text TEXT, marks DOUBLE NULL, feedback VARCHAR(2000), image_data LONGTEXT,
   FOREIGN KEY (submission_id) REFERENCES submissions(id), FOREIGN KEY (question_id) REFERENCES questions(id)
+);
+
+CREATE TABLE IF NOT EXISTS retake_requests (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id BIGINT NOT NULL, test_id BIGINT NOT NULL,
+  status VARCHAR(20) NOT NULL, reason VARCHAR(500), admin_note VARCHAR(500),
+  requested_at DATETIME(6), decided_at DATETIME(6),
+  FOREIGN KEY (user_id) REFERENCES users(id), FOREIGN KEY (test_id) REFERENCES tests(id)
 );
 
 -- Sample accounts: admin@exam.com / Admin@123   user@exam.com / User@123

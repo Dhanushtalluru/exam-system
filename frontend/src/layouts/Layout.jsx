@@ -12,14 +12,14 @@ export default function Layout() {
     return () => { document.removeEventListener('mousedown', out); document.removeEventListener('keydown', esc); };
   }, []);
   const admin = user.role === 'ADMIN', home = admin ? '/admin' : '/tests';
-  const links = admin ? [['/admin', 'Dashboard'], ['/admin/tests', 'Tests'], ['/admin/submissions', 'Submissions'], ['/admin/users', 'Users']] : [['/tests', 'Available Tests'], ['/my', 'My Results']];
+  const links = admin ? [['/admin', 'Dashboard'], ['/admin/tests', 'Tests'], ['/admin/submissions', 'Submissions'], ['/admin/retakes', 'Retakes'], ['/admin/users', 'Users']] : [['/tests', 'Available Tests'], ['/my', 'My Results']];
   return <div><header><Link to={home} className="logo">ExamPortal</Link>
     <nav>{links.map(([to, t]) => <NavLink key={to} to={to} end>{t}</NavLink>)}</nav>
     <div className="right">
       <button className="btn sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} title="Switch theme">{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
       <div className="menu" ref={ref}>
         <button className="user-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="avatar">{user.name?.[0]?.toUpperCase()}</span><span className="uname">{user.name}</span><span className="role">{user.role}</span> ▾</button>
+          {user.photo ? <img className="avatar img" src={user.photo} alt="" /> : <span className="avatar">{user.name?.[0]?.toUpperCase()}</span>}<span className="uname">{user.name}</span><span className="role">{user.role}</span> ▾</button>
         {open && <div className="dropdown" role="menu"><div className="meta">{user.email}</div>
           <Link to={home} onClick={() => setOpen(false)}>Dashboard</Link>
           <Link to="/profile" onClick={() => setOpen(false)}>Edit Details</Link>

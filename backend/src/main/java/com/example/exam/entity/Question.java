@@ -2,6 +2,8 @@ package com.example.exam.entity;
 import com.example.exam.entity.Enums.QType;
 import jakarta.persistence.*;
 import java.util.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import lombok.*;
 @Entity @Table(name = "questions") @Getter @Setter @NoArgsConstructor
 public class Question {
@@ -18,5 +20,8 @@ public class Question {
   @Column(length = 100) private String section;
   @Column(columnDefinition = "LONGTEXT") private String audioData;
   private Integer playLimit;
+  private Integer sectionMinutes;
+  @ElementCollection(fetch = FetchType.EAGER) @Fetch(FetchMode.SUBSELECT) @CollectionTable(name = "option_images", joinColumns = @JoinColumn(name = "question_id"))
+  @Column(name = "image_data", columnDefinition = "LONGTEXT") @OrderColumn(name = "position") private List<String> optionImages = new ArrayList<>();
   @Column(columnDefinition = "LONGTEXT") private String imageData;
 }

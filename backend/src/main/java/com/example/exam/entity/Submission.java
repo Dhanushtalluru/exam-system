@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.*;
 import lombok.*;
-@Entity @Table(name = "submissions", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "test_id"}))
+@Entity @Table(name = "submissions")
 @Getter @Setter @NoArgsConstructor
 public class Submission {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
@@ -16,6 +16,7 @@ public class Submission {
   private double autoScore;
   private double totalScore;
   private boolean resultPublished;
+  @Column(columnDefinition = "INT DEFAULT 1") private int attempt = 1;
   @OneToMany(mappedBy = "submission", cascade = CascadeType.ALL, orphanRemoval = true)
   private List<Answer> answers = new ArrayList<>();
 }

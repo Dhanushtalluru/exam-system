@@ -7,14 +7,16 @@ import com.example.exam.repository.Repos.*;
 import java.time.Instant;
 import java.util.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service @RequiredArgsConstructor @Transactional
 public class ExamService {
-  private final UserRepo users; private final TestRepo tests; private final SubmissionRepo subs; private final PasswordEncoder enc;
+  private final UserRepo users; private final TestRepo tests; private final SubmissionRepo subs; private final RetakeRepo retakes; private final PasswordEncoder enc;
   private static final long GRACE_SECONDS = 10;
+  @Value("${app.delete-passkey:1407}") private String deletePasskey;
 
   static Map<String, Object> m(Object... kv) { Map<String, Object> r = new LinkedHashMap<>(); for (int i = 0; i < kv.length; i += 2) r.put((String) kv[i], kv[i + 1]); return r; }
   static boolean manual(Question q) { return q.getType() == QType.SHORT_ANSWER || q.getType() == QType.DESCRIPTIVE || q.getType() == QType.PICTURE; }
@@ -47,23 +49,23 @@ public class ExamService {
     t.setRestricted(sel); t.getAllowedUsers().clear(); if (sel) t.getAllowedUsers().addAll(picked);
   }
   boolean canAccess(Test t, User u) { return !t.isRestricted() || t.getAllowedUsers().stream().anyMatch(x -> x.getId().equals(u.getId())); }
-  User cur(String email) { return users.findByEmail(email).orElseThrow(() -> new ApiException(401, "Unknown user")); }
+  User cur(String email) { return users.findByEmailIgnoreCase(email).orElseThrow(() -> new ApiException(401, "Unknown user")); }
 
   // ---------- mappers ----------
   Map<String, Object> qm(Question q, boolean admin) {
-    Map<String, Object> r = m("id", q.getId(), "type", q.getType(), "text", q.getText(), "marks", q.getMarks(), "description", q.getDescription(), "imageData", q.getImageData(), "topic", q.getTopic(), "section", q.getSection(), "audioData", q.getAudioData(), "playLimit", q.getPlayLimit(), "options", new ArrayList<>(q.getOptions()));
+    Map<String, Object> r = m("id", q.getId(), "type", q.getType(), "text", q.getText(), "marks", q.getMarks(), "description", q.getDescription(), "imageData", q.getImageData(), "topic", q.getTopic(), "section", q.getSection(), "audioData", q.getAudioData(), "playLimit", q.getPlayLimit(), "sectionMinutes", q.getSectionMinutes(), "optionImages", new ArrayList<>(q.getOptionImages()), "options", new ArrayList<>(q.getOptions()));
     if (admin) r.put("correctAnswer", q.getCorrectAnswer());
     return r;
   }
   Map<String, Object> tsum(Test t) {
     return m("id", t.getId(), "title", t.getTitle(), "description", t.getDescription(), "instructions", t.getInstructions(), "durationMinutes", t.getDurationMinutes(),
-        "maxMarks", t.getMaxMarks(), "passingMarks", t.getPassingMarks(), "published", t.isPublished(), "questionCount", t.getQuestions().size());
+        "maxMarks", t.getMaxMarks(), "passingMarks", t.getPassingMarks(), "published", t.isPublished(), "questionCount", t.getQuestions().size(), "minSitPercent", t.getMinSitPercent(), "layout", t.getLayout());
   }
   Map<String, Object> ssum(Submission s) {
     Test t = s.getTest(); User u = s.getUser();
     return m("id", s.getId(), "testId", t.getId(), "testTitle", t.getTitle(), "userId", u.getId(), "userName", u.getName(), "userEmail", u.getEmail(), "status", s.getStatus(),
         "startedAt", s.getStartedAt(), "submittedAt", s.getSubmittedAt(), "autoScore", s.getAutoScore(), "totalScore", s.getTotalScore(),
-        "maxMarks", t.getMaxMarks(), "passingMarks", t.getPassingMarks(), "durationMinutes", t.getDurationMinutes(), "description", t.getDescription(), "resultPublished", s.isResultPublished());
+        "maxMarks", t.getMaxMarks(), "passingMarks", t.getPassingMarks(), "durationMinutes", t.getDurationMinutes(), "description", t.getDescription(), "attempt", s.getAttempt(), "resultPublished", s.isResultPublished());
   }
   Map<String, Object> usum(Submission s) {
     Map<String, Object> r = ssum(s);
@@ -73,6 +75,8 @@ public class ExamService {
   }
   Map<String, Object> sdetail(Submission s, boolean admin) {
     Map<String, Object> r = admin ? ssum(s) : usum(s);
+    r.put("previousAttempts", prev(s, admin));
+    if (admin) r.put("userPhoto", s.getUser().getPhoto());
     r.put("answers", s.getAnswers().stream().sorted(Comparator.comparing((Answer a) -> a.getQuestion().getId()))
         .map(a -> m("answerId", a.getId(), "question", qm(a.getQuestion(), admin), "response", a.getResponse(), "imageData", a.getImageData(), "marks", a.getMarks(), "feedback", a.getFeedback())).toList());
     return r;
@@ -89,6 +93,8 @@ public class ExamService {
     r.put("restricted", t.isRestricted()); r.put("allowedUserIds", t.getAllowedUsers().stream().map(User::getId).toList()); return r; }
   void fill(Test t, TestReq r) {
     t.setTitle(r.title()); t.setDescription(r.description()); t.setInstructions(r.instructions()); t.setDurationMinutes(r.durationMinutes()); t.setPassingMarks(r.passingMarks()); applyAccess(t, r);
+    t.setMinSitPercent(r.minSitPercent() == null ? 0 : Math.min(100, Math.max(0, r.minSitPercent())));
+    t.setLayout(r.layout() != null && List.of("classic", "focus", "wide").contains(r.layout()) ? r.layout() : "classic");
     t.getQuestions().clear(); double sum = 0;
     for (QReq x : r.questions()) {
       Question q = new Question(); q.setTest(t); q.setType(x.type()); q.setText(x.text()); q.setMarks(x.marks());
@@ -98,6 +104,7 @@ public class ExamService {
       if (x.section() != null && x.section().trim().length() > 100) throw new ApiException(400, "Section name must be 100 characters or fewer");
       q.setSection(x.section() == null || x.section().isBlank() ? null : x.section().trim());
       q.setAudioData(aud(x.audioData())); q.setPlayLimit(x.playLimit() == null ? 2 : Math.max(0, x.playLimit()));
+      q.setSectionMinutes(x.sectionMinutes() == null || x.sectionMinutes() <= 0 ? null : Math.min(600, x.sectionMinutes()));
       if (x.type() == QType.LISTENING) {
         if (q.getAudioData() == null || x.correctAnswer() == null || x.correctAnswer().isBlank()) throw new ApiException(400, "Listening questions need an audio clip and the text students should type");
         q.setCorrectAnswer(x.correctAnswer().trim());
@@ -106,13 +113,13 @@ public class ExamService {
         List<String> o = x.options() == null ? List.of() : x.options().stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
         if (o.size() < 2) throw new ApiException(400, "MCQ needs at least 2 options");
         if (x.correctAnswer() == null || !o.contains(x.correctAnswer().trim())) throw new ApiException(400, "MCQ correct answer must be one of the options");
-        q.setOptions(new ArrayList<>(o)); q.setCorrectAnswer(x.correctAnswer().trim());
+        q.setOptions(new ArrayList<>(o)); q.setOptionImages(imgs(x.optionImages(), o.size())); q.setCorrectAnswer(x.correctAnswer().trim());
       } else if (x.type() == QType.MULTI_SELECT) {
         List<String> o = x.options() == null ? List.of() : x.options().stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
         if (o.size() < 2 || new HashSet<>(o).size() != o.size()) throw new ApiException(400, "Multiple-answer questions need at least 2 distinct options");
         List<String> c = x.correctAnswer() == null ? List.of() : Arrays.stream(x.correctAnswer().split("\n")).map(String::trim).filter(s -> !s.isEmpty()).toList();
         if (c.isEmpty() || !o.containsAll(c)) throw new ApiException(400, "Select at least one valid correct option");
-        q.setOptions(new ArrayList<>(o)); q.setCorrectAnswer(String.join("\n", c));
+        q.setOptions(new ArrayList<>(o)); q.setOptionImages(imgs(x.optionImages(), o.size())); q.setCorrectAnswer(String.join("\n", c));
       } else if (x.type() == QType.TRUE_FALSE) {
         String c = x.correctAnswer() == null ? "" : x.correctAnswer().trim();
         if (!c.equalsIgnoreCase("true") && !c.equalsIgnoreCase("false")) throw new ApiException(400, "True/False correct answer must be True or False");
@@ -127,6 +134,47 @@ public class ExamService {
     return tests.findAll().stream().map(t -> { var r = tsum(t); r.put("restricted", t.isRestricted()); r.put("allowedCount", t.getAllowedUsers().size()); return r; }).toList();
   }
   public Map<String, Object> adminTest(Long id) { return tfull(tests.findById(id).orElseThrow(() -> new ApiException(404, "Test not found"))); }
+  /** Permanently deletes a test with everything that references it: submissions, answers, allowed users, questions and options. Needs the admin passkey. */
+  public void purgeTest(Long id, String passkey) {
+    if (passkey == null || !java.security.MessageDigest.isEqual(passkey.getBytes(), deletePasskey.getBytes())) throw new ApiException(403, "Wrong passkey");
+    Test t = tests.findById(id).orElseThrow(() -> new ApiException(404, "Test not found"));
+    subs.deleteAll(subs.findByTestId(id));
+    subs.flush();
+    t.getAllowedUsers().clear();
+    retakes.deleteAll(retakes.findByTestId(id));
+    tests.delete(t);
+  }
+  // ---------- retakes ----------
+  String retakeState(Long uid, Long tid) { return retakes.findFirstByUserIdAndTestIdOrderByIdDesc(uid, tid).map(RetakeRequest::getStatus).filter(x -> !x.equals("USED")).orElse(null); }
+  List<Map<String, Object>> prev(Submission s, boolean admin) {
+    return subs.findByUserIdAndTestIdOrderByIdAsc(s.getUser().getId(), s.getTest().getId()).stream().filter(x -> x.getId() < s.getId()).map(x -> admin ? ssum(x) : usum(x)).toList();
+  }
+  public Map<String, Object> requestRetake(String email, Long testId, String reason) {
+    User u = cur(email);
+    Test t = tests.findById(testId).filter(Test::isPublished).orElseThrow(() -> new ApiException(404, "Test not found"));
+    Submission last = subs.findFirstByUserIdAndTestIdOrderByIdDesc(u.getId(), testId).orElseThrow(() -> new ApiException(409, "You have not attempted this test yet"));
+    expire(last);
+    if (last.getStatus() == Status.IN_PROGRESS) throw new ApiException(409, "Finish your current attempt first");
+    String st = retakeState(u.getId(), testId);
+    if ("PENDING".equals(st)) throw new ApiException(409, "A retake request is already waiting for approval");
+    if ("APPROVED".equals(st)) throw new ApiException(409, "Your retake is already approved. Start the test again");
+    RetakeRequest r = new RetakeRequest(); r.setUser(u); r.setTest(t); r.setStatus("PENDING"); r.setRequestedAt(Instant.now());
+    String why = reason == null ? "" : reason.trim(); r.setReason(why.isEmpty() ? null : why.substring(0, Math.min(500, why.length())));
+    retakes.save(r);
+    return m("id", r.getId(), "status", r.getStatus());
+  }
+  public List<Map<String, Object>> adminRetakes(String status) {
+    return retakes.findAll().stream().filter(r -> status == null || status.isBlank() || status.equalsIgnoreCase(r.getStatus())).sorted(Comparator.comparing(RetakeRequest::getRequestedAt).reversed()).map(r -> {
+      List<Submission> all = subs.findByUserIdAndTestIdOrderByIdAsc(r.getUser().getId(), r.getTest().getId()); Submission last = all.isEmpty() ? null : all.get(all.size() - 1);
+      return m("id", r.getId(), "userName", r.getUser().getName(), "userEmail", r.getUser().getEmail(), "testTitle", r.getTest().getTitle(), "reason", r.getReason(), "status", r.getStatus(), "requestedAt", r.getRequestedAt(),
+          "decidedAt", r.getDecidedAt(), "note", r.getAdminNote(), "attempts", all.size(), "lastScore", last == null ? null : last.getTotalScore(), "maxMarks", r.getTest().getMaxMarks()); }).toList();
+  }
+  public Map<String, Object> decideRetake(Long id, boolean approve, String note) {
+    RetakeRequest r = retakes.findById(id).orElseThrow(() -> new ApiException(404, "Request not found"));
+    if (!"PENDING".equals(r.getStatus())) throw new ApiException(409, "This request has already been decided");
+    r.setStatus(approve ? "APPROVED" : "DENIED"); r.setDecidedAt(Instant.now()); r.setAdminNote(note == null || note.isBlank() ? null : note.trim());
+    return m("id", r.getId(), "status", r.getStatus());
+  }
   public void deleteTest(Long id) {
     if (!tests.existsById(id)) throw new ApiException(404, "Test not found");
     if (subs.existsByTestId(id)) throw new ApiException(409, "Test has submissions and cannot be deleted; unpublish it instead");
@@ -163,11 +211,13 @@ public class ExamService {
     User u = student(id);
     tests.findAll().forEach(t -> t.getAllowedUsers().removeIf(x -> x.getId().equals(id)));
     subs.deleteAll(subs.findByUserIdOrderByStartedAtDesc(id));
+    retakes.deleteAll(retakes.findByUserId(id));
     users.delete(u);
   }
 
   // ---------- admin: submissions ----------
   public List<Map<String, Object>> adminSubmissions(String status) {
+    subs.findAll().forEach(this::expire);
     return subs.findAll().stream().filter(s -> status == null || s.getStatus().name().equalsIgnoreCase(status))
         .sorted(Comparator.comparing(Submission::getStartedAt).reversed()).map(this::ssum).toList();
   }
@@ -199,26 +249,40 @@ public class ExamService {
   // ---------- user: tests & attempts ----------
   public List<Map<String, Object>> userTests(String email) {
     User u = cur(email);
-    return tests.findByPublishedTrue().stream().filter(t -> canAccess(t, u)).map(t -> { var r = tsum(t); r.put("attemptStatus", subs.findByUserIdAndTestId(u.getId(), t.getId()).map(s -> { expire(s); return s.getStatus(); }).orElse(null)); return r; }).toList();
+    return tests.findByPublishedTrue().stream().filter(t -> canAccess(t, u)).map(t -> { var r = tsum(t); r.put("attemptStatus", subs.findFirstByUserIdAndTestIdOrderByIdDesc(u.getId(), t.getId()).map(s -> { expire(s); return s.getStatus(); }).orElse(null)); r.put("retakeStatus", retakeState(u.getId(), t.getId())); return r; }).toList();
   }
   public Map<String, Object> userTest(String email, Long id) {
     Test t = tests.findById(id).filter(Test::isPublished).orElseThrow(() -> new ApiException(404, "Test not found"));
     User u = cur(email); if (!canAccess(t, u)) throw new ApiException(404, "Test not found");
-    var r = tsum(t); r.put("attemptStatus", subs.findByUserIdAndTestId(u.getId(), id).map(Submission::getStatus).orElse(null)); return r;
+    var r = tsum(t); r.put("attemptStatus", subs.findFirstByUserIdAndTestIdOrderByIdDesc(u.getId(), id).map(Submission::getStatus).orElse(null)); r.put("retakeStatus", retakeState(u.getId(), id)); return r;
   }
   public Map<String, Object> start(String email, Long testId) {
     User u = cur(email);
     Test t = tests.findById(testId).filter(Test::isPublished).orElseThrow(() -> new ApiException(404, "Test not found"));
-    Submission s = subs.findByUserIdAndTestId(u.getId(), testId).orElse(null);
+    Submission s = subs.findFirstByUserIdAndTestIdOrderByIdDesc(u.getId(), testId).orElse(null);
     if (s == null) { if (!canAccess(t, u)) throw new ApiException(404, "Test not found"); s = new Submission(); s.setUser(u); s.setTest(t); s.setStartedAt(Instant.now()); s.setStatus(Status.IN_PROGRESS); subs.save(s); }
-    else { expire(s); if (s.getStatus() != Status.IN_PROGRESS) throw new ApiException(409, "You have already attempted this test"); }
+    else {
+      expire(s);
+      if (s.getStatus() != Status.IN_PROGRESS) {
+        RetakeRequest ok = retakes.findFirstByUserIdAndTestIdAndStatusOrderByIdDesc(u.getId(), testId, "APPROVED").orElseThrow(() -> new ApiException(409, "You have already attempted this test. Request a retake from your dashboard."));
+        if (!canAccess(t, u)) throw new ApiException(404, "Test not found");
+        ok.setStatus("USED");
+        Submission n = new Submission(); n.setUser(u); n.setTest(t); n.setAttempt(s.getAttempt() + 1); n.setStartedAt(Instant.now()); n.setStatus(Status.IN_PROGRESS); subs.save(n); s = n;
+      }
+    }
     return attempt(s);
   }
   Map<String, Object> attempt(Submission s) {
     Map<String, String> saved = new HashMap<>(), imgs = new HashMap<>();
     s.getAnswers().forEach(a -> { saved.put(String.valueOf(a.getQuestion().getId()), a.getResponse()); if (a.getImageData() != null) imgs.put(String.valueOf(a.getQuestion().getId()), a.getImageData()); });
-    return m("submissionId", s.getId(), "endsAt", deadline(s), "serverTime", Instant.now(), "test", tsum(s.getTest()),
+    return m("submissionId", s.getId(), "endsAt", deadline(s), "student", m("name", s.getUser().getName(), "photo", s.getUser().getPhoto()), "minSubmitAt", minSubmit(s), "serverTime", Instant.now(), "test", tsum(s.getTest()),
         "questions", s.getTest().getQuestions().stream().map(q -> qm(q, false)).toList(), "savedAnswers", saved, "savedImages", imgs);
+  }
+  Instant minSubmit(Submission s) { return s.getStartedAt().plusSeconds(s.getTest().getDurationMinutes() * 60L * s.getTest().getMinSitPercent() / 100); }
+  static List<String> imgs(List<String> in, int n) {
+    List<String> out = new ArrayList<>();
+    for (int i = 0; i < n; i++) { String d = in != null && i < in.size() ? in.get(i) : null; out.add(d == null || d.isBlank() ? "" : img(d)); }
+    return out;
   }
   Instant deadline(Submission s) { return s.getStartedAt().plusSeconds(s.getTest().getDurationMinutes() * 60L); }
   Submission owned(String email, Long id) {
@@ -243,6 +307,7 @@ public class ExamService {
   public Map<String, Object> submit(String email, Long id) {
     Submission s = owned(email, id); expire(s);
     if (s.getStatus() != Status.IN_PROGRESS) throw new ApiException(409, "Test already submitted");
+    if (Instant.now().plusSeconds(3).isBefore(minSubmit(s))) throw new ApiException(409, "You can submit only after " + s.getTest().getMinSitPercent() + "% of the test time. About " + (java.time.Duration.between(Instant.now(), minSubmit(s)).toMinutes() + 1) + " minute(s) left.");
     Instant now = Instant.now(), dl = deadline(s);
     finalizeSub(s, now.isAfter(dl) ? dl : now);
     return m("submissionId", s.getId(), "status", s.getStatus(), "submittedAt", s.getSubmittedAt(), "message", "Test submitted successfully");

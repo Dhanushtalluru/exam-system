@@ -8,7 +8,8 @@ import TestForm from './pages/admin/TestForm';
 import Submissions from './pages/admin/Submissions';
 import Evaluate from './pages/admin/Evaluate';
 import Users from './pages/admin/Users';
-import UserTests from './pages/user/Tests';
+import Retakes from './pages/admin/Retakes';
+import UserTests from './pages/user/AvailableTests';
 import Instructions from './pages/user/Instructions';
 import Take from './pages/user/Take';
 import My from './pages/user/My';
@@ -28,7 +29,7 @@ export default function App() {
       <Route path="/admin" element={<Dashboard />} /><Route path="/admin/tests" element={<AdminTests />} />
       <Route path="/admin/tests/new" element={<TestForm />} /><Route path="/admin/tests/:id" element={<TestForm />} />
       <Route path="/admin/submissions" element={<Submissions />} /><Route path="/admin/submissions/:id" element={<Evaluate />} />
-      <Route path="/admin/users" element={<Users />} /></Route></Route>
+      <Route path="/admin/retakes" element={<Retakes />} /><Route path="/admin/users" element={<Users />} /></Route></Route>
     <Route element={<Guard role="USER" />}>
       <Route element={<Layout />}>
         <Route path="/tests" element={<UserTests />} /><Route path="/tests/:id" element={<Instructions />} />

@@ -20,7 +20,7 @@ public class SecurityConfig {
   @Bean SecurityFilterChain chain(HttpSecurity http) throws Exception {
     http.csrf(c -> c.disable()).cors(Customizer.withDefaults())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-        .authorizeHttpRequests(a -> a.requestMatchers("/api/auth/**").permitAll()
+        .authorizeHttpRequests(a -> a.requestMatchers("/error", "/api/auth/**").permitAll()
             .requestMatchers("/api/admin/**").hasRole("ADMIN")
             .requestMatchers("/api/**").hasRole("USER")
             .anyRequest().authenticated())

@@ -4,7 +4,7 @@ import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 export default function Auth({ register }) {
   const { user, login } = useAuth(); const nav = useNavigate();
-  const [f, setF] = useState({ name: '', email: '', password: '' }), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const [f, setF] = useState({ name: '', email: '', password: '' }), [err, setErr] = useState(() => { const m = sessionStorage.getItem('authError'); sessionStorage.removeItem('authError'); return m || ''; }), [busy, setBusy] = useState(false);
   if (user) return <Navigate to="/" replace />;
   const submit = async e => {
     e.preventDefault(); setBusy(true); setErr('');
