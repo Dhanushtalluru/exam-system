@@ -24,4 +24,3 @@ export default function Profile() {
       <label>New password (optional)<input type="password" minLength={6} placeholder="Leave blank to keep current" value={password} onChange={e => setPassword(e.target.value)} /></label>
       <div className="row"><button className="btn primary">Save changes</button></div></form></Page>;
 }
-
