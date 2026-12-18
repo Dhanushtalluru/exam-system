@@ -94,7 +94,7 @@ public class ExamService {
   void fill(Test t, TestReq r) {
     t.setTitle(r.title()); t.setDescription(r.description()); t.setInstructions(r.instructions()); t.setDurationMinutes(r.durationMinutes()); t.setPassingMarks(r.passingMarks()); applyAccess(t, r);
     t.setMinSitPercent(r.minSitPercent() == null ? 0 : Math.min(100, Math.max(0, r.minSitPercent())));
-    t.setLayout(r.layout() != null && List.of("classic", "focus", "wide").contains(r.layout()) ? r.layout() : "classic");
+    t.setLayout(r.layout() != null && List.of("standard", "classic", "focus", "wide").contains(r.layout()) ? r.layout() : "standard");
     t.getQuestions().clear(); double sum = 0;
     for (QReq x : r.questions()) {
       Question q = new Question(); q.setTest(t); q.setType(x.type()); q.setText(x.text()); q.setMarks(x.marks());

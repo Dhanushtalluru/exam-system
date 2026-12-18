@@ -22,10 +22,13 @@ const Wire = ({ id }) => <svg viewBox="0 0 160 100" className="wire" aria-hidden
   {id === 'focus' && <><rect x="8" y="8" width="144" height="16" rx="4" className="p" /><rect x="12" y="14" width="40" height="4" className="l" /><rect x="136" y="10" width="12" height="12" rx="3" className="g" />
     <rect x="8" y="30" width="40" height="62" rx="4" className="p" />{dots(12, 36, 15, 4, 9)}<rect x="54" y="30" width="98" height="62" rx="4" className="p" /><rect x="60" y="35" width="36" height="4" className="l" /><rect x="118" y="34" width="26" height="6" rx="2" className="a" />
     <rect x="60" y="46" width="84" height="9" rx="3" className="l" /><rect x="60" y="59" width="84" height="9" rx="3" className="l" /><rect x="120" y="78" width="26" height="9" rx="3" className="a" /></>}
+  {id === 'standard' && <><rect x="1" y="1" width="158" height="16" rx="6" className="a" /><rect x="8" y="22" width="100" height="70" rx="4" className="p" /><rect x="14" y="28" width="46" height="5" className="l" /><rect x="86" y="27" width="16" height="9" rx="2" className="a" />
+    <rect x="14" y="42" width="88" height="8" rx="3" className="l" /><rect x="14" y="54" width="88" height="8" rx="3" className="l" /><rect x="14" y="66" width="88" height="8" rx="3" className="l" />
+    <rect x="114" y="22" width="38" height="36" rx="4" className="p" />{dots(118, 27, 10, 5, 7)}<rect x="114" y="62" width="38" height="9" rx="3" className="a" /><rect x="114" y="75" width="38" height="17" rx="3" className="p" /></>}
   {id === 'wide' && <><rect x="8" y="8" width="144" height="16" rx="4" className="p" /><rect x="12" y="14" width="34" height="4" className="l" /><rect x="64" y="11" width="32" height="10" rx="2" className="a" /><rect x="136" y="10" width="12" height="12" rx="3" className="g" />
     <rect x="8" y="30" width="144" height="16" rx="4" className="p" />{dots(14, 35, 14, 14, 9)}<rect x="8" y="52" width="144" height="40" rx="4" className="p" /><rect x="14" y="58" width="40" height="4" className="l" /><rect x="14" y="67" width="130" height="7" rx="3" className="l" />
     <rect x="14" y="77" width="130" height="7" rx="3" className="l" /><rect x="120" y="82" width="26" height="8" rx="3" className="a" /></>}</svg>;
-const TEMPLATES = [['classic', 'Classic', 'Title and timer on the left with the question numbers, question on the right, candidate photo above the question.'], ['focus', 'Focus', 'Title and photo in a top bar, timer beside the question, narrow side panel for more question space.'], ['wide', 'Wide strip', 'Title, timer and photo in a top bar, question numbers in a strip, the question uses the full width.']];
+const TEMPLATES = [['standard', 'Standard', 'Navy header, question card on the left, palette, Submit Test and instructions on the right.'], ['classic', 'Classic', 'Title and timer on the left with the question numbers, question on the right, candidate photo above the question.'], ['focus', 'Focus', 'Title and photo in a top bar, timer beside the question, narrow side panel for more question space.'], ['wide', 'Wide strip', 'Title, timer and photo in a top bar, question numbers in a strip, the question uses the full width.']];
 function AudioField({ value, onChange, onError }) {
   const rec = useRef(null), chunks = useRef([]), [on, setOn] = useState(false);
   const toUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
@@ -51,7 +54,7 @@ function AudioField({ value, onChange, onError }) {
 }
 export default function TestForm() {
   const { id } = useParams(); const nav = useNavigate(); const pub = useRef(false);
-  const [f, setF] = useState({ title: '', description: '', instructions: '', durationMinutes: 30, passingMarks: 0, access: 'ALL', allowed: [], minSit: 70, layout: 'classic', sections: [blankSec(0)] });
+  const [f, setF] = useState({ title: '', description: '', instructions: '', durationMinutes: 30, passingMarks: 0, access: 'ALL', allowed: [], minSit: 70, layout: 'standard', published: false, sections: [blankSec(0)] });
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), [search, setSearch] = useState('');
   const [draft, setDraft] = useState(() => { if (id) return null; try { const d = JSON.parse(localStorage.getItem(DRAFT)); return d && d.minSit !== undefined && (d.title || d.sections?.some(s => s.questions.some(q => q.text))) ? d : null; } catch { return null; } });
   const users = useLoad(() => api('/admin/users'));
@@ -59,7 +62,7 @@ export default function TestForm() {
     if (!id) return null;
     const t = await api('/admin/tests/' + id), groups = [];
     t.questions.forEach(x => { const name = x.section || 'Section A'; let g = groups.find(s => s.name === name); if (!g) { g = { name, marks: x.marks, minutes: x.sectionMinutes || 0, open: true, questions: [] }; groups.push(g); } g.questions.push(mapQ(x)); });
-    setF({ title: t.title, description: t.description || '', instructions: t.instructions || '', durationMinutes: t.durationMinutes, passingMarks: t.passingMarks, access: t.restricted ? 'SELECTED' : 'ALL', allowed: t.allowedUserIds, minSit: t.minSitPercent || 0, layout: t.layout || 'classic', sections: groups });
+    setF({ title: t.title, description: t.description || '', instructions: t.instructions || '', durationMinutes: t.durationMinutes, passingMarks: t.passingMarks, access: t.restricted ? 'SELECTED' : 'ALL', allowed: t.allowedUserIds, minSit: t.minSitPercent || 0, layout: t.layout || 'standard', published: !!t.published, sections: groups });
     return t;
   }, [id]);
   useEffect(() => { if (id || draft) return; const h = setTimeout(() => { try { localStorage.setItem(DRAFT, JSON.stringify(f)); } catch { /* storage full */ } }, 800); return () => clearTimeout(h); }, [f, id, draft]);
@@ -93,7 +96,7 @@ export default function TestForm() {
     if (f.access === 'SELECTED' && !f.allowed.length) return setErr('Select at least one user, or choose All Users');
     setBusy(true);
     const body = { title: f.title, description: f.description, instructions: f.instructions, durationMinutes: +f.durationMinutes, passingMarks: +f.passingMarks,
-      access: f.access, allowedUserIds: f.access === 'SELECTED' ? f.allowed : [], minSitPercent: +f.minSit || 0, layout: f.layout || 'classic',
+      access: f.access, allowedUserIds: f.access === 'SELECTED' ? f.allowed : [], minSitPercent: +f.minSit || 0, layout: f.layout || 'standard',
       questions: f.sections.flatMap(s => s.questions.map(x => ({ type: x.type, text: x.text, marks: +x.marks, description: x.description, imageData: x.image || null, topic: x.topic, section: s.name.trim(), sectionMinutes: +s.minutes || 0, optionImages: isOpt(x.type) ? x.optImgs : [], audioData: x.type === 'LISTENING' ? x.audio || null : null, playLimit: +x.playLimit || 0,
         options: isOpt(x.type) ? x.options.map(o => o.trim()) : [],
         correctAnswer: isOpt(x.type) ? [...x.correct].sort((a, b) => a - b).map(k => x.options[k].trim()).join('\n') : x.type === 'TRUE_FALSE' ? x.tf : x.type === 'LISTENING' ? x.transcript : null }))) };
@@ -104,30 +107,18 @@ export default function TestForm() {
       nav('/admin/tests');
     } catch (x) { setErr(x.message); setBusy(false); }
   };
-  return <Page title={id ? 'Edit Question Paper' : 'Create Question Paper'} error={error || err || users.error} loading={loading}>
+  return <Page title={id ? 'Edit Test' : 'Create Test'} error={error || err || users.error} loading={loading} actions={<><button type="submit" form="testform" className="btn" disabled={busy} onClick={() => { pub.current = false; }}>Save as Draft</button><button type="submit" form="testform" className="btn primary" disabled={busy} onClick={() => { pub.current = true; }}>Publish</button></>}>
     {draft && <div className="banner">You have an unsaved draft from earlier.
       <button type="button" className="btn sm primary" onClick={() => { setF(draft); setDraft(null); }}>Restore draft</button>
       <button type="button" className="btn sm" onClick={() => { try { localStorage.removeItem(DRAFT); } catch { /* ignore */ } setDraft(null); }}>Discard</button></div>}
-    <form onSubmit={submit} className="form">
+    <form id="testform" onSubmit={submit} className="form"><div className="tfgrid"><div className="tfmain">
       <div className="panel">
-        <label>Title<input required value={f.title} onChange={e => set('title', e.target.value)} /></label>
+        <label>Test Title *<input required placeholder="Java Assessment" value={f.title} onChange={e => set('title', e.target.value)} /></label>
         <label>Description<textarea value={f.description} onChange={e => set('description', e.target.value)} /></label>
-        <label>Instructions<textarea value={f.instructions} onChange={e => set('instructions', e.target.value)} /></label>
-        <div className="row"><label>Duration (minutes)<input type="number" min="1" required value={f.durationMinutes} onChange={e => set('durationMinutes', e.target.value)} /></label>
-          <label>Passing marks<input type="number" min="0" step="0.5" required value={f.passingMarks} onChange={e => set('passingMarks', e.target.value)} /></label>
-          <label>Total marks<input disabled value={total} /></label>
-          <label>Minimum sitting time (% of duration)<input type="number" min="0" max="100" value={f.minSit} onChange={e => set('minSit', e.target.value)} /></label></div>
-        <h3>Exam screen layout</h3>
-        <div className="tpls">{TEMPLATES.map(([id, name, text]) => <label key={id} className={'tpl' + ((f.layout || 'classic') === id ? ' on' : '')}><input type="radio" name="layout" checked={(f.layout || 'classic') === id} onChange={() => set('layout', id)} /><Wire id={id} /><b>{name}</b><small className="muted">{text}</small></label>)}</div>
-        <h3>Test access</h3>
-        <div className="row">{[['ALL', 'All users'], ['SELECTED', 'Selected users']].map(([v, l]) => <label className="opt" key={v}><input type="radio" name="access" checked={f.access === v} onChange={() => set('access', v)} /> {l}</label>)}</div>
-        {f.access === 'SELECTED' && <div className="qbox"><input placeholder="Search students by name or email" value={search} onChange={e => setSearch(e.target.value)} />
-          <div className="ulist">{shown.map(u => <label className="opt" key={u.id}><input type="checkbox" checked={f.allowed.includes(u.id)} onChange={() => set('allowed', f.allowed.includes(u.id) ? f.allowed.filter(a => a !== u.id) : [...f.allowed, u.id])} /> {u.name} <small>{u.email}</small></label>)}
-            {!shown.length && <small>No matching students</small>}</div>
-          <div className="row"><small>{f.allowed.length} selected</small>
-            <button type="button" className="btn sm" onClick={() => set('allowed', [...new Set([...f.allowed, ...shown.map(u => u.id)])])}>Select shown</button>
-            <button type="button" className="btn sm" onClick={() => set('allowed', [])}>Clear</button></div></div>}
-        {id && <small>If students have already attempted this test, only the access settings can be changed.</small>}
+        <label>Instructions *<textarea placeholder="One instruction per line. Students see them on the exam screen." value={f.instructions} onChange={e => set('instructions', e.target.value)} /></label>
+        <div className="row"><label>Duration (minutes) *<input type="number" min="1" required value={f.durationMinutes} onChange={e => set('durationMinutes', e.target.value)} /></label>
+          <label>Passing marks *<input type="number" min="0" step="0.5" required value={f.passingMarks} onChange={e => set('passingMarks', e.target.value)} /></label>
+          <label>Total marks<input disabled value={total} /></label></div>
       </div>
       <h3>Sections</h3>
       {f.sections.map((s, si) => <div className="sec" key={si}>
@@ -185,6 +176,21 @@ export default function TestForm() {
         <button className="btn" disabled={busy} onClick={() => { pub.current = false; }}>Save as draft</button>
         <button className="btn primary" disabled={busy} onClick={() => { pub.current = true; }}>{busy ? 'Saving...' : 'Save and publish'}</button>
       </div>
+      </div>
+      <aside className="tfside"><div className="panel"><h3>Test Settings</h3>
+        <div className="setrow"><span>Status</span><span className={'badge ' + (f.published ? 'PUBLISHED' : 'DRAFT')}>{f.published ? 'Published' : id ? 'Draft' : 'New test'}</span></div>
+        <div className="setrow"><div><b>Restricted Test</b><br /><small className="muted">Allow only selected students to take this test.</small></div>
+          <label className="switch"><input type="checkbox" checked={f.access === 'SELECTED'} onChange={e => set('access', e.target.checked ? 'SELECTED' : 'ALL')} /><span /></label></div>
+        {f.access === 'SELECTED' && <div className="assign"><b>Assign Students *</b>
+          <div className="chips">{f.allowed.map(uid => { const u = (users.data || []).find(x => x.id === uid); return <span className="chip2" key={uid}>{u ? u.name : '#' + uid}<button type="button" aria-label="Remove student" onClick={() => set('allowed', f.allowed.filter(a => a !== uid))}>×</button></span>; })}</div>
+          <input placeholder="Search students by name or email" value={search} onChange={e => setSearch(e.target.value)} />
+          <div className="ulist">{shown.map(u => <label className="opt" key={u.id}><input type="checkbox" checked={f.allowed.includes(u.id)} onChange={() => set('allowed', f.allowed.includes(u.id) ? f.allowed.filter(a => a !== u.id) : [...f.allowed, u.id])} /> {u.name} <small>{u.email}</small></label>)}{!shown.length && <small>No matching students</small>}</div>
+          <div className="row"><button type="button" className="btn sm" onClick={() => set('allowed', [...new Set([...f.allowed, ...shown.map(u => u.id)])])}>Select shown</button><button type="button" className="btn sm" onClick={() => set('allowed', [])}>Clear</button></div></div>}
+        <label>Minimum sitting time (% of duration)<input type="number" min="0" max="100" value={f.minSit} onChange={e => set('minSit', e.target.value)} /></label>
+        <h4>Exam screen layout</h4>
+        <div className="tpls">{TEMPLATES.map(([tid, name, text]) => <label key={tid} className={'tpl' + ((f.layout || 'standard') === tid ? ' on' : '')}><input type="radio" name="layout" checked={(f.layout || 'standard') === tid} onChange={() => set('layout', tid)} /><Wire id={tid} /><span><b>{name}</b><small className="muted">{text}</small></span></label>)}</div>
+        {id && <small className="muted">If students have already attempted this test, only the access settings can be changed.</small>}
+      </div></aside></div>
     </form>
   </Page>;
 }
